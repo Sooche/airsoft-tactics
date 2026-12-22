@@ -1,0 +1,1322 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#1b2430" />
+<title>에어소프트 전술 보드</title>
+<style>
+  :root {
+    --bg: #131a24;
+    --panel: #1b2430;
+    --panel2: #232f3e;
+    --line: #33445c;
+    --text: #e8edf4;
+    --muted: #9fb0c3;
+    --accent: #ff7a3d;
+    --friend: #3d9bff;
+    --enemy: #ff4d4d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  /* ---- Top bar ---- */
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; background: var(--panel);
+    border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  header .title { font-weight: 700; font-size: 15px; margin-right: 4px; white-space: nowrap; }
+  header .title small { color: var(--muted); font-weight: 400; }
+  .grow { flex: 1; }
+  input#tacname {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 6px 10px; font-size: 14px; min-width: 90px; max-width: 180px;
+  }
+
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  button:hover { border-color: #4a6182; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #201004; font-weight: 700; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .4; cursor: default; }
+
+  /* ---- Tool rail ---- */
+  #tools {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+    overflow-x: auto; flex-wrap: nowrap;
+  }
+  .tool {
+    width: 42px; height: 42px; padding: 0; justify-content: center; font-size: 18px;
+    flex: 0 0 auto; position: relative;
+  }
+  .tool.active { background: var(--accent); border-color: var(--accent); color: #201004; }
+  .sep { width: 1px; height: 28px; background: var(--line); flex: 0 0 auto; margin: 0 2px; }
+
+  .swatches { display: flex; gap: 4px; flex: 0 0 auto; }
+  .sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #0006; cursor: pointer; flex: 0 0 auto; }
+  .sw.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+
+  .widthctl { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+  input[type=range] { width: 90px; accent-color: var(--accent); }
+
+  /* ---- Canvas ---- */
+  #stage { position: relative; flex: 1; overflow: hidden; background: #0d1219; }
+  #stage.dragover { outline: 3px dashed var(--accent); outline-offset: -3px; }
+  #dropmsg {
+    position: absolute; inset: 0; z-index: 30; display: none;
+    align-items: center; justify-content: center; pointer-events: none;
+    background: #0d1219cc; color: var(--text); font-size: 17px; font-weight: 700;
+  }
+  #stage.dragover #dropmsg { display: flex; }
+
+  /* 몰입 보기: 헤더/툴바 숨겨 지도만 꽉 채움 */
+  body.immersive header, body.immersive #tools { display: none; }
+  body.immersive #full { background: var(--accent); border-color: var(--accent); color: #201004; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hint {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    color: var(--muted); text-align: center; font-size: 14px; pointer-events: none; line-height: 1.7;
+  }
+  #hint b { color: var(--text); }
+
+  /* ---- Operator quick-select bar ---- */
+  #opbar {
+    position: absolute; left: 8px; top: 8px; right: 62px; z-index: 8;
+    display: none; flex-wrap: wrap; gap: 6px;
+  }
+  .opchip {
+    background: #1b2430e6; border: 1px solid var(--line); color: var(--text);
+    border-radius: 18px; padding: 7px 13px; font-size: 13px;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .opchip.active { background: var(--accent); border-color: var(--accent); color: #201004; font-weight: 700; }
+  .opchip .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #fff8; flex: 0 0 auto; }
+
+  /* ---- Floating view controls ---- */
+  #viewctl { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+  #viewctl button { width: 42px; height: 42px; justify-content: center; font-size: 18px; background: #1b2430dd; }
+
+  /* ---- Bottom sheet / panels ---- */
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; max-height: 70%;
+    background: var(--panel); border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0; padding: 12px 14px 18px; overflow-y: auto;
+    transform: translateY(110%); transition: transform .22s ease; z-index: 20;
+  }
+  .sheet.open { transform: translateY(0); }
+  .sheet h3 { margin: 2px 0 10px; font-size: 15px; display: flex; align-items: center; }
+  .sheet h3 .grow { flex: 1; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+
+  .layer, .tacitem {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px;
+  }
+  .layer .name, .tacitem .name { flex: 1; font-size: 14px; }
+  .tacitem .meta { color: var(--muted); font-size: 11px; }
+  .layer.active { border-color: var(--accent); }
+  .iconbtn { background: transparent; border: none; padding: 4px 6px; font-size: 16px; }
+
+  #overlay { position: absolute; inset: 0; background: #0008; z-index: 15; display: none; }
+  #overlay.show { display: block; }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%);
+    background: #000c; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 13px;
+    z-index: 40; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  /* 자체 입력/확인 모달 (iframe에서 prompt 차단 대응) */
+  #modal { position: fixed; inset: 0; background: #000a; z-index: 60; display: none; align-items: center; justify-content: center; padding: 20px; }
+  #modal.show { display: flex; }
+  #modal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: 100%; max-width: 320px; }
+  #modal .mtitle { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+  #modal input { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 10px; font-size: 15px; margin-bottom: 14px; }
+  #modal .mrow { display: flex; gap: 8px; justify-content: flex-end; }
+
+  .linkbox { display: flex; gap: 6px; }
+  .linkbox input { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px; font-size: 13px; }
+
+  @media (max-width: 560px) {
+    header .title small { display: none; }
+    input#tacname { max-width: 120px; }
+  }
+</style>
+
+<div id="app">
+  <header>
+    <div class="title">🎯 전술보드 <small>airsoft</small></div>
+    <input id="tacname" placeholder="전술 이름" value="새 전술" />
+    <div class="grow"></div>
+    <button id="btnUndo" title="되돌리기">↶</button>
+    <button id="btnRedo" title="다시">↷</button>
+    <button id="btnLayers">🗂 레이어</button>
+    <button id="btnList">📁 목록</button>
+    <button id="btnShare" class="primary">🔗 공유</button>
+  </header>
+
+  <div id="tools">
+    <button class="tool" data-tool="pan" title="화면 이동/보기">✋</button>
+    <button class="tool" data-tool="move" title="사진·마커 이동/크기조절">옮</button>
+    <button class="tool active" data-tool="pen" title="펜">✏️</button>
+    <button class="tool" data-tool="arrow" title="화살표(공격로)">➹</button>
+    <button class="tool" data-tool="line" title="선">／</button>
+    <button class="tool" data-tool="rect" title="사각형">▭</button>
+    <button class="tool" data-tool="circle" title="원">◯</button>
+    <button class="tool" data-tool="text" title="텍스트">🅣</button>
+    <button class="tool" data-tool="friend" title="아군">🔵</button>
+    <button class="tool" data-tool="enemy" title="적군">🔴</button>
+    <button class="tool" id="btnOp" title="오퍼레이터 추가(이름+전용 레이어)">🧑</button>
+    <button class="tool" data-tool="erase" title="지우개(요소 삭제)">🧽</button>
+    <span class="sep"></span>
+    <div class="swatches" id="swatches"></div>
+    <span class="sep"></span>
+    <div class="widthctl">굵기<input type="range" id="width" min="1" max="24" value="4" /></div>
+    <span class="sep"></span>
+    <button id="btnFillToggle" title="도형 채우기">채움: 끔</button>
+    <button id="btnBlank" title="빈 맵(종이)">📄 빈맵</button>
+    <button id="btnImg" title="맵 배경 사진(바닥에 깔림)">🖼 맵사진</button>
+    <button id="btnAddImg" title="추가 사진(맵 위에 올려 이동/크기조절)">➕ 사진</button>
+    <button id="btnClear" class="ghost" title="전체 지우기">🗑</button>
+    <input type="file" id="fileImg" accept="image/*" hidden />
+    <input type="file" id="fileAddImg" accept="image/*" hidden />
+  </div>
+
+  <div id="stage">
+    <canvas id="board"></canvas>
+    <div id="dropmsg">➕ 여기에 놓으면 <b style="margin:0 4px">추가 사진</b>으로 올라가요</div>
+    <div id="opbar"></div>
+    <div id="hint">
+      <b>사진을 올리거나</b> 바로 그려서 전술을 짜세요.<br>
+      🖼 사진 · 도형 · ➹ 공격로 · 🔵🔴 마커<br>
+      다 짰으면 <b>🔗 공유</b>로 링크를 만들어 폰에서 보세요.
+    </div>
+    <div id="viewctl">
+      <button id="orient" title="화면 회전 고정(자동/가로/세로)">🔄</button>
+      <button id="full" title="전체화면 / 몰입 보기">⛶</button>
+      <button id="zin">＋</button>
+      <button id="zout">－</button>
+      <button id="zfit" title="화면맞춤">⤢</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<div id="overlay"></div>
+
+<div id="modal">
+  <div class="mbox">
+    <div class="mtitle" id="mTitle"></div>
+    <input id="mInput" autocomplete="off" />
+    <div class="mrow">
+      <button id="mCancel">취소</button>
+      <button id="mOk" class="primary">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- Layers sheet -->
+<div class="sheet" id="layerSheet">
+  <h3>🗂 레이어 <span class="grow"></span>
+    <button id="addLayer">＋ 새 레이어</button>
+    <button class="iconbtn" data-close>✕</button>
+  </h3>
+  <div id="layerList"></div>
+  <p style="color:var(--muted);font-size:12px;margin:6px 2px">그림은 <b>활성(●) 레이어</b>에 그려집니다. 눈 아이콘으로 숨기고, 예: "1층 / 2층 / 공격안A"처럼 나눠 쓰세요.</p>
+</div>
+
+<!-- Tactics list sheet -->
+<div class="sheet" id="listSheet">
+  <h3>📁 저장된 전술 <span class="grow"></span>
+    <button id="newTac">＋ 새 전술</button>
+    <button id="importBtn">가져오기</button>
+    <button class="iconbtn" data-close>✕</button>
+  </h3>
+  <div id="tacList"></div>
+  <input type="file" id="fileImport" accept="application/json" hidden />
+</div>
+
+<!-- Share sheet -->
+<div class="sheet" id="shareSheet">
+  <h3>🔗 함께 편집 / 공유 <span class="grow"></span><button class="iconbtn" data-close>✕</button></h3>
+  <div id="shareBody">
+    <p style="color:var(--muted);font-size:13px;margin:2px 2px 10px">아래 <b>주소</b>를 친구에게 보내세요. 받은 사람은 <b>같은 보드를 실시간으로 함께 편집</b>합니다. (변경 즉시 내 PC에 자동 저장)</p>
+    <div class="linkbox"><input id="boardUrl" readonly><button id="copyBoard">복사</button></div>
+    <div id="shareResult" style="margin-top:8px"></div>
+    <hr style="border-color:var(--line);margin:14px 0">
+    <div class="row">
+      <button id="newBoard">➕ 새 보드</button>
+      <button id="viewerLink">👁 보기전용 링크</button>
+      <button id="exportBtn">💾 파일로 저장</button>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:8px 2px">현재 보드: <b id="boardLabel">main</b> · 보기전용 링크는 관전만(수정 불가)</p>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   에어소프트 전술 보드 — 단일 파일 앱
+   - 서버가 있으면 링크 공유(/api), 없으면 localStorage + 파일로 동작
+   ========================================================================= */
+(() => {
+  "use strict";
+
+  // ---------- 요소 ----------
+  const $ = (s) => document.querySelector(s);
+  const canvas = $("#board"), ctx = canvas.getContext("2d");
+  const stage = $("#stage");
+  const toastEl = $("#toast");
+
+  const COLORS = ["#ff7a3d","#ffd43b","#51cf66","#3d9bff","#ff4d4d","#ffffff","#111827"];
+
+  // ---------- 상태 ----------
+  let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  let tool = "pen";
+  let readonly = false;
+  const clientId = uid();
+  const online = location.protocol === "http:" || location.protocol === "https:";
+  let boardName = "main";
+  let color = COLORS[0];
+  let width = 4;
+  let fill = false;
+
+  // 뷰포트(월드 좌표 <-> 화면). 월드는 배경/그림의 실제 좌표계.
+  const view = { scale: 1, tx: 0, ty: 0 };
+
+  // 현재 전술 문서
+  function blankDoc() {
+    return {
+      id: uid(),
+      name: "새 전술",
+      bg: null,               // {img: HTMLImageElement, src, w, h}
+      board: null,            // 빈 맵: {w, h, color}
+      layers: [{ id: uid(), name: "레이어 1", visible: true }],
+      activeLayer: 0,
+      objects: [],            // 그리기 요소들
+      shareId: null,          // 서버 공유/실시간 방 id
+      updated: Date.now(),
+    };
+  }
+  let doc = blankDoc();
+
+  // undo/redo 스택 (objects+layers 스냅샷 JSON)
+  let undoStack = [], redoStack = [];
+  function snapshot() {
+    return JSON.stringify({ objects: doc.objects, layers: doc.layers, activeLayer: doc.activeLayer });
+  }
+  function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 60) undoStack.shift(); redoStack = []; }
+  function restore(s) { const o = JSON.parse(s); doc.objects = o.objects; doc.layers = o.layers; doc.activeLayer = o.activeLayer; }
+
+  // ---------- 유틸 ----------
+  function uid() { return Math.random().toString(36).slice(2, 10); }
+
+  // 자체 입력 모달(브라우저 prompt/confirm 대체 — iframe에서도 동작)
+  function askText(title, def = "") {
+    return new Promise((res) => {
+      const m = $("#modal"), inp = $("#mInput");
+      $("#mTitle").textContent = title; inp.style.display = "block"; inp.value = def;
+      m.classList.add("show"); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      const done = (v) => { m.classList.remove("show"); $("#mOk").onclick = $("#mCancel").onclick = inp.onkeydown = null; res(v); };
+      $("#mOk").onclick = () => done(inp.value);
+      $("#mCancel").onclick = () => done(null);
+      inp.onkeydown = (e) => { if (e.key === "Enter") done(inp.value); else if (e.key === "Escape") done(null); };
+    });
+  }
+  function askConfirm(title) {
+    return new Promise((res) => {
+      const m = $("#modal"), inp = $("#mInput");
+      $("#mTitle").textContent = title; inp.style.display = "none";
+      m.classList.add("show");
+      const done = (v) => { m.classList.remove("show"); $("#mOk").onclick = $("#mCancel").onclick = null; res(v); };
+      $("#mOk").onclick = () => done(true);
+      $("#mCancel").onclick = () => done(false);
+    });
+  }
+  let toastT;
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 1800); }
+
+  function resize() {
+    dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const r = stage.getBoundingClientRect();
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    canvas.style.width = r.width + "px";
+    canvas.style.height = r.height + "px";
+    render();
+  }
+  window.addEventListener("resize", resize);
+
+  // 화면 <-> 월드 좌표 변환
+  function toWorld(sx, sy) { return { x: (sx - view.tx) / view.scale, y: (sy - view.ty) / view.scale }; }
+  function screenPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  // ---------- 렌더링 ----------
+  function render() {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = canvas.width / dpr, h = canvas.height / dpr;
+    ctx.clearRect(0, 0, w, h);
+    // 배경 격자
+    ctx.fillStyle = "#0d1219"; ctx.fillRect(0, 0, w, h);
+    drawGrid(w, h);
+
+    ctx.translate(view.tx, view.ty);
+    ctx.scale(view.scale, view.scale);
+
+    // 배경: 빈 맵(종이) 또는 이미지
+    if (doc.board) {
+      ctx.fillStyle = doc.board.color || "#ffffff";
+      ctx.fillRect(0, 0, doc.board.w, doc.board.h);
+      ctx.lineWidth = 2 / view.scale; ctx.strokeStyle = "#00000030";
+      ctx.strokeRect(0, 0, doc.board.w, doc.board.h);
+    } else if (doc.bg && doc.bg.img) {
+      ctx.drawImage(doc.bg.img, 0, 0, doc.bg.w, doc.bg.h);
+    }
+    // 요소들 (레이어 순서)
+    for (const layer of doc.layers) {
+      if (!layer.visible) continue;
+      for (const o of doc.objects) {
+        if (o.layer !== layer.id) continue;
+        drawObject(o);
+      }
+    }
+    // 진행 중 미리보기
+    if (draft) drawObject(draft, true);
+
+    ctx.restore();
+    $("#hint").style.display = (doc.objects.length || doc.bg || doc.board) ? "none" : "block";
+    $("#btnUndo").disabled = undoStack.length === 0;
+    $("#btnRedo").disabled = redoStack.length === 0;
+  }
+
+  function drawGrid(w, h) {
+    const step = 40 * view.scale;
+    if (step < 8) return;
+    const ox = view.tx % step, oy = view.ty % step;
+    ctx.strokeStyle = "#182231"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = ox; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = oy; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+  }
+
+  function drawObject(o, preview) {
+    ctx.save();
+    ctx.strokeStyle = o.color; ctx.fillStyle = o.color;
+    ctx.lineWidth = o.width || 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (preview) ctx.globalAlpha = 0.85;
+
+    if (o.type === "pen") {
+      const p = o.points; if (p.length < 2) { ctx.restore(); return; }
+      ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y);
+      for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y);
+      ctx.stroke();
+    } else if (o.type === "line" || o.type === "arrow") {
+      ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke();
+      if (o.type === "arrow") drawArrowHead(o.x1, o.y1, o.x2, o.y2, o.width || 4, o.color);
+    } else if (o.type === "rect") {
+      const x = Math.min(o.x1, o.x2), y = Math.min(o.y1, o.y2);
+      const w = Math.abs(o.x2 - o.x1), h = Math.abs(o.y2 - o.y1);
+      if (o.fill) { ctx.globalAlpha *= 0.28; ctx.fillRect(x, y, w, h); ctx.globalAlpha = preview ? 0.85 : 1; }
+      ctx.strokeRect(x, y, w, h);
+    } else if (o.type === "circle") {
+      const cx = (o.x1 + o.x2) / 2, cy = (o.y1 + o.y2) / 2;
+      const rx = Math.abs(o.x2 - o.x1) / 2, ry = Math.abs(o.y2 - o.y1) / 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      if (o.fill) { ctx.globalAlpha *= 0.28; ctx.fill(); ctx.globalAlpha = preview ? 0.85 : 1; }
+      ctx.stroke();
+    } else if (o.type === "text") {
+      const s = o.size || 20;
+      ctx.font = `700 ${s}px "Noto Sans KR", sans-serif`;
+      ctx.textBaseline = "top";
+      // 가독성용 외곽선
+      ctx.lineWidth = Math.max(3, s / 6); ctx.strokeStyle = "#000a";
+      ctx.strokeText(o.text, o.x, o.y); ctx.fillStyle = o.color; ctx.fillText(o.text, o.x, o.y);
+    } else if (o.type === "friend" || o.type === "enemy") {
+      drawMarker(o);
+    } else if (o.type === "op") {
+      drawOperator(o);
+    } else if (o.type === "img") {
+      const im = imgCache.get(o.src);
+      if (im) ctx.drawImage(im, o.x, o.y, o.w, o.h);
+      else { getImage(o.src, () => render()); ctx.strokeStyle = "#8896aa88"; ctx.setLineDash([6, 6]); ctx.strokeRect(o.x, o.y, o.w, o.h); ctx.setLineDash([]); }
+      if (tool === "move") {   // 이동 도구일 때 크기조절 핸들 표시
+        const hs = 9 / view.scale;
+        ctx.strokeStyle = "#ff7a3d"; ctx.lineWidth = 2 / view.scale; ctx.strokeRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = "#ff7a3d"; ctx.fillRect(o.x + o.w - hs, o.y + o.h - hs, hs * 2, hs * 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawOperator(o) {
+    const r = o.r || 15, col = o.color || "#3d9bff";
+    ctx.save();
+    // 마커 원
+    ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    // 이름 (원 아래, 배경 알약)
+    const s = Math.max(12, r * 0.95);
+    ctx.font = `700 ${s}px "Noto Sans KR",sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const tw = ctx.measureText(o.name).width, pad = 5, ty = o.y + r + 5;
+    ctx.fillStyle = "#000a";
+    roundRect(o.x - tw / 2 - pad, ty - 2, tw + pad * 2, s + 4, 5); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(o.name, o.x, ty);
+    ctx.restore();
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawArrowHead(x1, y1, x2, y2, w, col) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const len = 10 + w * 1.6;
+    ctx.save(); ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - len * Math.cos(ang - 0.4), y2 - len * Math.sin(ang - 0.4));
+    ctx.lineTo(x2 - len * Math.cos(ang + 0.4), y2 - len * Math.sin(ang + 0.4));
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  function drawMarker(o) {
+    const r = o.r || 16;
+    const base = o.type === "friend" ? "#3d9bff" : "#ff4d4d";
+    ctx.save();
+    ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = base; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = `700 ${r}px "Noto Sans KR",sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(o.label || (o.type === "friend" ? "아" : "적"), o.x, o.y + 1);
+    ctx.restore();
+  }
+
+  // ---------- 입력(포인터/멀티터치) ----------
+  const pointers = new Map();
+  let draft = null;            // 그리는 중인 요소
+  let panning = false, panStart = null;
+  let pinch = null;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const sp = screenPos(e);
+    pointers.set(e.pointerId, sp);
+
+    // 마우스 오른쪽/가운데 버튼 → 화면 이동(팬)
+    if (e.pointerType === "mouse" && (e.button === 2 || e.button === 1)) {
+      draft = null; panning = true; panStart = { x: sp.x, y: sp.y, tx: view.tx, ty: view.ty };
+      return;
+    }
+
+    if (pointers.size === 2) {           // 핀치 시작
+      draft = null; panning = false;
+      const pts = [...pointers.values()];
+      pinch = { d: dist(pts[0], pts[1]), mid: mid(pts[0], pts[1]), scale: view.scale, tx: view.tx, ty: view.ty };
+      return;
+    }
+
+    if (tool === "pan") { panning = true; panStart = { x: sp.x, y: sp.y, tx: view.tx, ty: view.ty }; return; }
+
+    const w = toWorld(sp.x, sp.y);
+    startDraw(w, e);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const sp = screenPos(e);
+    pointers.set(e.pointerId, sp);
+
+    if (pinch && pointers.size >= 2) {   // 핀치 줌+이동
+      const pts = [...pointers.values()];
+      const nd = dist(pts[0], pts[1]), nm = mid(pts[0], pts[1]);
+      const k = nd / pinch.d;
+      const ns = clamp(pinch.scale * k, 0.15, 8);
+      // 핀치 중심 고정
+      view.scale = ns;
+      view.tx = nm.x - (pinch.mid.x - pinch.tx) * (ns / pinch.scale) - (nm.x - pinch.mid.x) * 0 ;
+      view.ty = nm.y - (pinch.mid.y - pinch.ty) * (ns / pinch.scale);
+      // 위 식 단순화 보정:
+      view.tx = nm.x - ((pinch.mid.x - pinch.tx) / pinch.scale) * ns;
+      view.ty = nm.y - ((pinch.mid.y - pinch.ty) / pinch.scale) * ns;
+      render(); return;
+    }
+
+    if (panning) { view.tx = panStart.tx + (sp.x - panStart.x); view.ty = panStart.ty + (sp.y - panStart.y); render(); return; }
+
+    if (moveTarget) { doMove(toWorld(sp.x, sp.y)); render(); return; }
+
+    if (draft) { const w = toWorld(sp.x, sp.y); moveDraw(w); render(); }
+  });
+
+  function endPointer(e) {
+    if (draft && pointers.size <= 1) commitDraw();
+    if (moveTarget) { moveTarget = null; moveMode = null; markDirty(); render(); }
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    panning = false;
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  // 우클릭 메뉴 차단(우클릭 팬 사용)
+  stage.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // 데스크톱 휠 줌
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const sp = screenPos(e);
+    const before = toWorld(sp.x, sp.y);
+    const k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    view.scale = clamp(view.scale * k, 0.15, 8);
+    view.tx = sp.x - before.x * view.scale;
+    view.ty = sp.y - before.y * view.scale;
+    render();
+  }, { passive: false });
+
+  // 이동/크기조절 대상
+  let moveTarget = null, moveMode = null, moveOff = { x: 0, y: 0 };
+  const isMovable = (o) => ["img", "text", "friend", "enemy", "op"].includes(o.type);
+  function startMove(w) {
+    for (let i = doc.objects.length - 1; i >= 0; i--) {
+      const o = doc.objects[i]; if (!isMovable(o)) continue;
+      if (o.type === "img") {
+        const hs = 11 / view.scale;
+        if (Math.abs(w.x - (o.x + o.w)) < hs && Math.abs(w.y - (o.y + o.h)) < hs) { pushUndo(); moveTarget = o; moveMode = "resize"; return; }
+      }
+      if (hit(o, w)) { pushUndo(); moveTarget = o; moveMode = "move"; moveOff = { x: w.x - o.x, y: w.y - o.y }; return; }
+    }
+  }
+  function doMove(w) {
+    const o = moveTarget; if (!o) return;
+    if (moveMode === "resize" && o.type === "img") {
+      const nw = Math.max(20, w.x - o.x), ratio = o.h / o.w;
+      o.w = nw; o.h = nw * ratio;
+    } else { o.x = w.x - moveOff.x; o.y = w.y - moveOff.y; }
+  }
+
+  function startDraw(w, e) {
+    if (pendingOp) { placeOp(w); return; }
+    if (tool === "move") { startMove(w); return; }
+    const L = doc.layers[doc.activeLayer]?.id;
+    if (tool === "erase") { eraseAt(w); return; }
+    if (tool === "text") { placeText(w, L); return; }
+    if (tool === "friend" || tool === "enemy") { placeMarker(w, L); return; }
+    if (tool === "pen") { draft = { type: "pen", layer: L, color, width, points: [w] }; return; }
+    if (["line","arrow","rect","circle"].includes(tool)) {
+      draft = { type: tool, layer: L, color, width, fill, x1: w.x, y1: w.y, x2: w.x, y2: w.y };
+    }
+  }
+  function moveDraw(w) {
+    if (!draft) return;
+    if (draft.type === "pen") draft.points.push(w);
+    else { draft.x2 = w.x; draft.y2 = w.y; }
+  }
+  function commitDraw() {
+    if (!draft) return;
+    let ok = true;
+    if (draft.type === "pen" && draft.points.length < 2) ok = false;
+    if (["line","arrow","rect","circle"].includes(draft.type)) {
+      if (Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1) < 3) ok = false;
+    }
+    if (ok) { pushUndo(); doc.objects.push(draft); markDirty(); }
+    draft = null; render();
+  }
+
+  async function placeText(w, L) {
+    const t = await askText("텍스트 입력", "");
+    if (!t) return;
+    pushUndo();
+    doc.objects.push({ type: "text", layer: L, color, x: w.x, y: w.y, text: t, size: Math.max(14, width * 5) });
+    markDirty(); render();
+  }
+  async function placeMarker(w, L) {
+    const def = tool === "friend" ? "아" : "적";
+    const input = await askText("마커 라벨(1~2글자, 비우면 기본)", "");
+    if (input === null) return;
+    const label = (input.trim() || def).slice(0, 2);
+    pushUndo();
+    doc.objects.push({ type: tool, layer: L, x: w.x, y: w.y, r: 16, label });
+    markDirty(); render();
+  }
+  function eraseAt(w) {
+    // 위(마지막)부터 히트테스트
+    for (let i = doc.objects.length - 1; i >= 0; i--) {
+      if (hit(doc.objects[i], w)) { pushUndo(); doc.objects.splice(i, 1); markDirty(); renderOpBar(); render(); return; }
+    }
+  }
+  function hit(o, w) {
+    const pad = (o.width || 8) + 8;
+    if (o.type === "pen") return o.points.some(p => Math.hypot(p.x - w.x, p.y - w.y) < pad);
+    if (o.type === "line" || o.type === "arrow") return distToSeg(w, o) < pad;
+    if (o.type === "rect") {
+      const x = Math.min(o.x1,o.x2), y = Math.min(o.y1,o.y2), W = Math.abs(o.x2-o.x1), H = Math.abs(o.y2-o.y1);
+      return w.x > x-pad && w.x < x+W+pad && w.y > y-pad && w.y < y+H+pad;
+    }
+    if (o.type === "circle") {
+      const cx=(o.x1+o.x2)/2, cy=(o.y1+o.y2)/2, rx=Math.abs(o.x2-o.x1)/2+pad, ry=Math.abs(o.y2-o.y1)/2+pad;
+      return ((w.x-cx)**2)/(rx*rx) + ((w.y-cy)**2)/(ry*ry) < 1.15;
+    }
+    if (o.type === "text") return Math.abs(w.x-o.x) < (o.text.length*o.size*0.6) && Math.abs(w.y-o.y) < o.size+10;
+    if (o.type === "friend" || o.type === "enemy") return Math.hypot(w.x-o.x, w.y-o.y) < (o.r||16)+6;
+    if (o.type === "op") return Math.hypot(w.x-o.x, w.y-o.y) < (o.r||15)+8 || (Math.abs(w.x-o.x) < 60 && w.y > o.y && w.y < o.y+(o.r||15)+30);
+    if (o.type === "img") return w.x > o.x && w.x < o.x+o.w && w.y > o.y && w.y < o.y+o.h;
+    return false;
+  }
+  function distToSeg(p, o) {
+    const A={x:o.x1,y:o.y1}, B={x:o.x2,y:o.y2};
+    const l2=(B.x-A.x)**2+(B.y-A.y)**2; if(!l2) return Math.hypot(p.x-A.x,p.y-A.y);
+    let t=((p.x-A.x)*(B.x-A.x)+(p.y-A.y)*(B.y-A.y))/l2; t=clamp(t,0,1);
+    return Math.hypot(p.x-(A.x+t*(B.x-A.x)), p.y-(A.y+t*(B.y-A.y)));
+  }
+
+  function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+  function mid(a,b){return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+  // ---------- 빈 맵(종이) ----------
+  $("#btnBlank").onclick = async () => {
+    if (doc.objects.length || doc.bg) {
+      if (!(await askConfirm("빈 맵으로 시작할까요? (배경 사진은 치워지고, 흰 종이가 깔려요)"))) return;
+    }
+    pushUndo();
+    // 화면 비율에 맞춰 적당한 종이 크기
+    const r = stage.getBoundingClientRect();
+    const ratio = r.height / Math.max(1, r.width);
+    const W = 1600, H = Math.round(clamp(W * ratio, 900, 1600));
+    doc.board = { w: W, h: H, color: "#ffffff" };
+    doc.bg = null;
+    markDirty(); fitView(); render();
+    toast("빈 맵 준비 완료 — 도형·펜으로 그려보세요");
+  };
+
+  // ---------- 사진 (맵 배경 / 추가 사진) ----------
+  const readFileAsDataURL = (f, cb) => { const r = new FileReader(); r.onload = () => cb(r.result); r.readAsDataURL(f); };
+
+  // 큰 이미지는 최대 2000px로 축소해서 {src,w,h} 반환
+  function prepImage(src, cb) {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height; const MAX = 2000;
+      if (Math.max(w, h) > MAX) {
+        const s = MAX / Math.max(w, h);
+        const c = document.createElement("canvas");
+        c.width = Math.round(w * s); c.height = Math.round(h * s);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        cb({ src: c.toDataURL("image/jpeg", 0.85), w: c.width, h: c.height });
+      } else cb({ src, w, h });
+    };
+    img.onerror = () => cb(null);
+    img.src = src;
+  }
+
+  // 맵 배경으로 설정
+  function loadBgFromSrc(src, fit) {
+    prepImage(src, (r) => {
+      if (!r) { toast("이미지를 불러올 수 없어요"); return; }
+      getImage(r.src, (img) => {
+        doc.board = null; doc.bg = { img, src: r.src, w: r.w, h: r.h };
+        if (fit) fitView(); markDirty(); render();
+      });
+    });
+  }
+
+  // 추가 사진: 맵 위에 올려지는 이동/크기조절 가능한 이미지 요소
+  function addImageFromSrc(src) {
+    prepImage(src, (r) => {
+      if (!r) { toast("이미지를 불러올 수 없어요"); return; }
+      getImage(r.src, () => {
+        const L = doc.layers[doc.activeLayer]?.id;
+        const rect = stage.getBoundingClientRect();
+        const viewWorldW = rect.width / view.scale;
+        let w = Math.min(r.w, viewWorldW * 0.5), h = w * r.h / r.w;
+        const c = toWorld(rect.width / 2, rect.height / 2);
+        pushUndo();
+        doc.objects.push({ type: "img", layer: L, src: r.src, x: c.x - w / 2, y: c.y - h / 2, w, h });
+        markDirty(); render();
+        toast("사진 추가됨 — '옮' 도구로 옮기거나 크기 조절");
+      });
+    });
+  }
+
+  $("#btnImg").onclick = () => $("#fileImg").click();
+  $("#btnAddImg").onclick = () => $("#fileAddImg").click();
+  $("#fileImg").onchange = (e) => { const f = e.target.files[0]; if (f) readFileAsDataURL(f, (d) => loadBgFromSrc(d, true)); e.target.value = ""; };
+  $("#fileAddImg").onchange = (e) => { const f = e.target.files[0]; if (f) readFileAsDataURL(f, addImageFromSrc); e.target.value = ""; };
+
+  // 드래그 앤 드롭 → 추가 사진으로 넣기(맵 위 요소)
+  ["dragenter", "dragover"].forEach(ev => stage.addEventListener(ev, (e) => {
+    if (readonly) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = "copy";
+    stage.classList.add("dragover");
+  }));
+  ["dragleave", "dragend"].forEach(ev => stage.addEventListener(ev, (e) => {
+    if (e.target === stage || e.relatedTarget === null) stage.classList.remove("dragover");
+  }));
+  stage.addEventListener("drop", (e) => {
+    e.preventDefault(); stage.classList.remove("dragover");
+    if (readonly) return;
+    const f = [...(e.dataTransfer.files || [])].find(x => x.type.startsWith("image/"));
+    if (!f) { toast("이미지 파일을 놓아주세요"); return; }
+    readFileAsDataURL(f, addImageFromSrc);
+  });
+  // 창 밖(툴바 등)에 놓았을 때 브라우저가 파일을 열지 않도록 기본 동작 차단
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => e.preventDefault());
+
+  function fitView() {
+    const r = stage.getBoundingClientRect();
+    const cw = r.width, ch = r.height;
+    let bw = 1200, bh = 800;
+    if (doc.board) { bw = doc.board.w; bh = doc.board.h; }
+    else if (doc.bg) { bw = doc.bg.w; bh = doc.bg.h; }
+    const s = Math.min(cw / bw, ch / bh) * 0.92;
+    view.scale = s;
+    view.tx = (cw - bw * s) / 2;
+    view.ty = (ch - bh * s) / 2;
+    render();
+  }
+
+  // ---------- 툴바 이벤트 ----------
+  $("#tools").addEventListener("click", (e) => {
+    const b = e.target.closest(".tool"); if (!b) return;
+    if (b.id === "btnOp") { addOperator(); return; }
+    tool = b.dataset.tool;
+    document.querySelectorAll(".tool").forEach(t => t.classList.toggle("active", t === b));
+  });
+
+  // ---------- 오퍼레이터(플레이어별 마커 + 전용 레이어) ----------
+  let pendingOp = null;   // {name, color, layerId}
+  async function addOperator() {
+    const name = ((await askText("오퍼레이터 이름", "")) || "").trim();
+    if (!name) return;
+    pushUndo();
+    const layer = { id: uid(), name: name, visible: true };
+    doc.layers.push(layer);
+    doc.activeLayer = doc.layers.length - 1;
+    pendingOp = { name, color, layerId: layer.id };
+    markDirty(); renderLayers();
+    toast(`'${name}' 배치 위치를 지도에서 탭하세요`);
+  }
+  function placeOp(w) {
+    pushUndo();
+    doc.objects.push({ type: "op", layer: pendingOp.layerId, x: w.x, y: w.y, r: 15,
+      name: pendingOp.name, color: pendingOp.color });
+    pendingOp = null; markDirty(); renderOpBar(); render();
+  }
+
+  const swWrap = $("#swatches");
+  COLORS.forEach((c, i) => {
+    const el = document.createElement("div");
+    el.className = "sw" + (i === 0 ? " active" : "");
+    el.style.background = c; el.dataset.c = c;
+    el.onclick = () => { color = c; document.querySelectorAll(".sw").forEach(s => s.classList.toggle("active", s === el)); };
+    swWrap.appendChild(el);
+  });
+  $("#width").oninput = (e) => width = +e.target.value;
+  $("#btnFillToggle").onclick = (e) => { fill = !fill; e.target.textContent = "채움: " + (fill ? "켬" : "끔"); e.target.classList.toggle("primary", fill); };
+
+  $("#btnClear").onclick = async () => {
+    if (!doc.objects.length && !doc.bg && !doc.board) return;
+    if (!(await askConfirm("현재 전술의 그림과 배경을 모두 지울까요?"))) return;
+    pushUndo(); doc.objects = []; doc.bg = null; doc.board = null; markDirty(); render();
+  };
+  function doUndo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); renderLayers(); markDirty(); render(); }
+  function doRedo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); renderLayers(); markDirty(); render(); }
+  $("#btnUndo").onclick = doUndo;
+  $("#btnRedo").onclick = doRedo;
+
+  // 키보드 단축키: Ctrl+Z 되돌리기 / Ctrl+Y (또는 Ctrl+Shift+Z) 다시
+  window.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    // 입력창에 타이핑 중이면 무시
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); doRedo(); }
+  });
+
+  $("#zin").onclick = () => zoomBy(1.2);
+  $("#zout").onclick = () => zoomBy(1/1.2);
+  $("#zfit").onclick = fitView;
+
+  // 화면 회전 고정 (자동 → 가로 → 세로)
+  let orientMode = 0;
+  $("#orient").onclick = async () => {
+    const modes = ["auto", "landscape", "portrait"];
+    orientMode = (orientMode + 1) % 3;
+    const m = modes[orientMode];
+    $("#orient").textContent = m === "auto" ? "🔄" : (m === "landscape" ? "🖥️" : "📱");
+    $("#orient").classList.toggle("primary", m !== "auto");
+    try {
+      if (m === "auto") {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+        toast("화면 회전: 자동");
+        return;
+      }
+      if (!screen.orientation || !screen.orientation.lock) throw new Error("unsupported");
+      // 잠금은 전체화면에서만 동작(안드로이드 크롬) → 필요하면 전체화면 먼저
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen().catch(() => {});
+        document.body.classList.add("immersive"); setTimeout(resize, 120);
+      }
+      await screen.orientation.lock(m);
+      toast(m === "landscape" ? "가로 고정" : "세로 고정");
+    } catch (e) {
+      orientMode = 0; $("#orient").textContent = "🔄"; $("#orient").classList.remove("primary");
+      toast("이 브라우저는 회전 고정을 지원하지 않아요 (아이폰 등)");
+    }
+  };
+
+  // 전체화면 / 몰입 보기
+  $("#full").onclick = () => {
+    const el = document.documentElement;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    document.body.classList.toggle("immersive");
+    try {
+      if (!fsEl) (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+      else (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
+    } catch {}
+    setTimeout(resize, 120);   // 레이아웃 바뀐 뒤 캔버스 크기 재계산
+  };
+  // 실제 전체화면이 해제되면(ESC 등) 몰입 클래스도 정리
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) document.body.classList.remove("immersive");
+    setTimeout(resize, 120);
+  });
+  function zoomBy(k) {
+    const r = stage.getBoundingClientRect(); const cx = r.width/2, cy = r.height/2;
+    const before = toWorld(cx, cy);
+    view.scale = clamp(view.scale * k, 0.15, 8);
+    view.tx = cx - before.x * view.scale; view.ty = cy - before.y * view.scale; render();
+  }
+
+  // ---------- 시트(패널) 열고닫기 ----------
+  const overlay = $("#overlay");
+  function openSheet(id) { closeSheets(); $(id).classList.add("open"); overlay.classList.add("show"); }
+  function closeSheets() { document.querySelectorAll(".sheet").forEach(s => s.classList.remove("open")); overlay.classList.remove("show"); }
+  overlay.onclick = closeSheets;
+  document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeSheets);
+  $("#btnLayers").onclick = () => { renderLayers(); openSheet("#layerSheet"); };
+  $("#btnList").onclick = async () => {
+    if (online) { try { const d = await (await fetch("/api/tactics-list?v=-1")).json(); if (d.items) serverItems = d.items; } catch {} }
+    renderTacList(); openSheet("#listSheet");
+  };
+  $("#btnShare").onclick = () => { refreshShareSheet(); openSheet("#shareSheet"); };
+
+  // ---------- 레이어 ----------
+  $("#addLayer").onclick = () => {
+    pushUndo();
+    doc.layers.push({ id: uid(), name: "레이어 " + (doc.layers.length + 1), visible: true });
+    doc.activeLayer = doc.layers.length - 1; markDirty(); renderLayers(); render();
+  };
+  function renderLayers() {
+    const list = $("#layerList"); list.innerHTML = "";
+    doc.layers.forEach((L, i) => {
+      const el = document.createElement("div");
+      el.className = "layer" + (i === doc.activeLayer ? " active" : "");
+      const others = doc.layers.filter((_, idx) => idx !== i);
+      const isSolo = L.visible && others.length > 0 && others.every(o => !o.visible);
+      el.innerHTML = `
+        <button class="iconbtn" data-act="vis">${L.visible ? "👁" : "🚫"}</button>
+        <button class="iconbtn" data-act="solo" title="이 레이어만 보기">${isSolo ? "🔆" : "◎"}</button>
+        <span class="name" data-act="pick">${i === doc.activeLayer ? "● " : ""}${escapeHtml(L.name)}</span>
+        <button class="iconbtn" data-act="rename">✏️</button>
+        <button class="iconbtn" data-act="del">🗑</button>`;
+      el.querySelector('[data-act="vis"]').onclick = () => { L.visible = !L.visible; markDirty(); renderLayers(); render(); };
+      el.querySelector('[data-act="solo"]').onclick = () => {
+        // 이미 이 레이어만 보이는 상태면 전체 표시, 아니면 이 레이어만 표시
+        doc.layers.forEach((ly, idx) => { ly.visible = isSolo ? true : (idx === i); });
+        if (!isSolo) doc.activeLayer = i;
+        markDirty(); renderLayers(); render();
+      };
+      el.querySelector('[data-act="pick"]').onclick = () => { doc.activeLayer = i; renderLayers(); };
+      el.querySelector('[data-act="rename"]').onclick = async () => { const n = await askText("레이어 이름", L.name); if (n) { L.name = n; markDirty(); renderLayers(); } };
+      el.querySelector('[data-act="del"]').onclick = async () => {
+        if (doc.layers.length === 1) return toast("마지막 레이어는 지울 수 없어요");
+        if (!(await askConfirm(`'${L.name}' 레이어와 그 안의 그림을 지울까요?`))) return;
+        pushUndo();
+        doc.objects = doc.objects.filter(o => o.layer !== L.id);
+        doc.layers.splice(i, 1); doc.activeLayer = Math.min(doc.activeLayer, doc.layers.length - 1);
+        markDirty(); renderLayers(); render();
+      };
+      list.appendChild(el);
+    });
+    renderOpBar();
+  }
+
+  // ---------- 화면 위 오퍼레이터 빠른선택 바 ----------
+  function operators() {
+    const seen = {}, list = [];
+    for (const o of doc.objects) {
+      if (o.type === "op" && !seen[o.layer]) {
+        seen[o.layer] = 1;
+        const L = doc.layers.find(l => l.id === o.layer);
+        if (L) list.push({ layer: L, name: o.name, color: o.color });
+      }
+    }
+    return list;
+  }
+  function soloLayer(target) {
+    const others = doc.layers.filter(l => l.id !== target.id);
+    const isSolo = target.visible && others.length > 0 && others.every(o => !o.visible);
+    doc.layers.forEach(l => l.visible = isSolo ? true : (l.id === target.id));
+    if (!isSolo) doc.activeLayer = doc.layers.indexOf(target);
+    markDirty(); renderLayers(); render();
+  }
+  function renderOpBar() {
+    const bar = $("#opbar"), ops = operators();
+    bar.innerHTML = "";
+    if (!ops.length) { bar.style.display = "none"; return; }
+    bar.style.display = "flex";
+    const anyHidden = doc.layers.some(l => !l.visible);
+    const all = document.createElement("button");
+    all.className = "opchip" + (anyHidden ? "" : " active");
+    all.textContent = "전체";
+    all.onclick = () => { doc.layers.forEach(l => l.visible = true); markDirty(); renderLayers(); render(); };
+    bar.appendChild(all);
+    for (const op of ops) {
+      const others = doc.layers.filter(l => l.id !== op.layer.id);
+      const isSolo = op.layer.visible && others.every(o => !o.visible);
+      const c = document.createElement("button");
+      c.className = "opchip" + (isSolo ? " active" : "");
+      c.innerHTML = `<span class="dot" style="background:${op.color || '#3d9bff'}"></span>${escapeHtml(op.name)}`;
+      c.onclick = () => soloLayer(op.layer);
+      bar.appendChild(c);
+    }
+  }
+
+  // ---------- 저장/목록 (IndexedDB: 용량 큼, 사진 저장에 적합) ----------
+  const DB = (() => {
+    let dbp;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((res, rej) => {
+        const r = indexedDB.open("airsoft_tactics", 1);
+        r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("tactics")) r.result.createObjectStore("tactics", { keyPath: "id" }); };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      return dbp;
+    }
+    const run = (mode, fn) => open().then(db => new Promise((res, rej) => {
+      const tx = db.transaction("tactics", mode), st = tx.objectStore("tactics");
+      const req = fn(st);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    }));
+    return {
+      getAll: () => run("readonly", s => s.getAll()),
+      get: (id) => run("readonly", s => s.get(id)),
+      put: (v) => run("readwrite", s => s.put(v)),
+      del: (id) => run("readwrite", s => s.delete(id)),
+    };
+  })();
+
+  // 기존 localStorage 데이터 → IndexedDB 1회 이전 후 정리(용량 확보)
+  async function migrateFromLS() {
+    try {
+      const raw = localStorage.getItem("airsoft_tactics_v1");
+      if (!raw) return;
+      const all = JSON.parse(raw) || {};
+      for (const v of Object.values(all)) { if (v && v.id) await DB.put(v); }
+      localStorage.removeItem("airsoft_tactics_v1");
+    } catch {}
+  }
+
+  // ---------- 실시간 동기화 (롱폴링: 터널/프록시 호환) ----------
+  let roomId = null, pollVersion = -1, pollAbort = null, polling = false;
+  let firstApplied = false;
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  function connectRoom(id) {
+    if (!online || !id) return;
+    roomId = id; pollVersion = -1; firstApplied = false;
+    if (pollAbort) { try { pollAbort.abort(); } catch {} }
+    if (!polling) { polling = true; pollLoop(); }
+  }
+  async function pollLoop() {
+    while (roomId) {
+      const id = roomId;
+      try {
+        const ctrl = new AbortController(); pollAbort = ctrl;
+        const res = await fetch(`/api/rooms/${id}/poll?v=${pollVersion}`, { signal: ctrl.signal });
+        if (id !== roomId) continue;                 // 그 사이 방이 바뀜
+        const data = await res.json();
+        if (typeof data.version === "number") pollVersion = data.version;
+        if (data.doc && data.senderId !== clientId) applyDocNow(data.doc);  // 내가 보낸 건 무시
+        else if (!data.doc && firstApplied && data.senderId === "__deleted__") {
+          toast("이 전술이 삭제되었어요 — 기본 보드로 이동");
+          switchBoard("main"); continue;
+        }
+      } catch (e) {
+        if (roomId) await sleep(1200);               // 오류 시 잠깐 쉬고 재시도
+      }
+    }
+    polling = false;
+  }
+  function applyDocNow(s) {
+    if (draft || panning) return;   // 내가 그리는 중엔 원격 갱신 건너뜀(다음 폴에서 반영)
+    const keep = doc.shareId;
+    deserializeDoc(s, (d) => {
+      doc = d; if (keep) doc.shareId = keep;
+      if (document.activeElement !== $("#tacname")) $("#tacname").value = d.name || "";
+      renderLayers(); renderOpBar();
+      if (!firstApplied) { firstApplied = true; fitView(); } else render();
+    });
+  }
+  let bcT;
+  function scheduleBroadcast() {
+    if (readonly || !online || !doc.shareId) return;
+    clearTimeout(bcT); bcT = setTimeout(broadcastDoc, 250);
+  }
+  async function broadcastDoc() {
+    try {
+      await fetch(`/api/rooms/${doc.shareId}/update`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ senderId: clientId, doc: serializeDoc(doc) }),
+      });
+    } catch {}
+  }
+
+  // 다른 전술(보드)로 갈아타기 — 이동 없이 그 자리에서 전환
+  function switchBoard(id) {
+    boardName = id; doc = blankDoc(); doc.shareId = id;
+    undoStack = []; redoStack = []; $("#tacname").value = "";
+    history.replaceState(null, "", id === "main" ? "/" : "/?board=" + encodeURIComponent(id));
+    renderLayers(); renderOpBar(); fitView(); closeSheets();
+    connectRoom(id);
+  }
+
+  // ---------- 전술 목록 실시간 공유(서버) ----------
+  let serverItems = [], listVersion = -1, listPolling = false;
+  async function listPollLoop() {
+    while (online) {
+      try {
+        const res = await fetch(`/api/tactics-list?v=${listVersion}`);
+        const data = await res.json();
+        if (typeof data.version === "number") listVersion = data.version;
+        if (data.items) { serverItems = data.items; if ($("#listSheet").classList.contains("open")) renderTacList(); }
+      } catch { await sleep(1500); }
+    }
+    listPolling = false;
+  }
+
+  let dirty = false;
+  function markDirty() { if (readonly) return; dirty = true; doc.name = $("#tacname").value.trim() || "무제"; scheduleSave(); scheduleBroadcast(); }
+  let saveT;
+  function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(persist, 600); }
+  async function persist() {
+    doc.updated = Date.now();
+    try { await DB.put(serializeDoc(doc)); dirty = false; }
+    catch (e) { toast("저장 실패: " + (e && e.name || "오류")); }
+  }
+
+  function serializeDoc(d) {
+    return { id: d.id, name: d.name, bgSrc: d.bg ? d.bg.src : null,
+      bgW: d.bg ? d.bg.w : 0, bgH: d.bg ? d.bg.h : 0, board: d.board || null,
+      shareId: d.shareId || null,
+      layers: d.layers, activeLayer: d.activeLayer, objects: d.objects, updated: d.updated };
+  }
+  // 같은 사진을 재사용해 실시간 갱신 시 깜빡임 방지
+  const imgCache = new Map();
+  function getImage(src, cb) {
+    if (imgCache.has(src)) return cb(imgCache.get(src));
+    const img = new Image();
+    img.onload = () => { imgCache.set(src, img); cb(img); };
+    img.onerror = () => cb(null);
+    img.src = src;
+  }
+  function deserializeDoc(s, cb) {
+    const d = { id: s.id, name: s.name, bg: null, board: s.board || null, shareId: s.shareId || null,
+      layers: s.layers || [{id:uid(),name:"레이어 1",visible:true}],
+      activeLayer: s.activeLayer || 0, objects: s.objects || [], updated: s.updated || Date.now() };
+    if (s.bgSrc) {
+      getImage(s.bgSrc, (img) => { if (img) d.bg = { img, src: s.bgSrc, w: s.bgW || img.width, h: s.bgH || img.height }; cb(d); });
+    } else cb(d);
+  }
+
+  $("#tacname").oninput = () => markDirty();
+
+  $("#newTac").onclick = async () => {
+    if (online) {
+      // 서버에 새 전술 생성 → 모두의 목록에 실시간 등장
+      try {
+        const blank = { name: "새 전술", objects: [], activeLayer: 0,
+          layers: [{ id: uid(), name: "레이어 1", visible: true }] };
+        const res = await fetch("/api/tactics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(blank) });
+        const { id } = await res.json();
+        switchBoard(id); toast("새 전술 — 모두에게 공유됨");
+      } catch { toast("생성 실패 — 서버 연결 확인"); }
+    } else {
+      await persist();
+      doc = blankDoc(); undoStack = []; redoStack = [];
+      $("#tacname").value = doc.name; fitView(); renderLayers(); closeSheets(); toast("새 전술");
+    }
+  };
+
+  async function renderTacList() {
+    const list = $("#tacList"); list.innerHTML = "";
+    const items = online ? serverItems.slice() : (await DB.getAll()).sort((a, b) => b.updated - a.updated);
+    if (!items.length) { list.innerHTML = '<p style="color:var(--muted)">저장된 전술이 없어요. ‘＋ 새 전술’로 만들어보세요.</p>'; return; }
+    const curId = online ? boardName : doc.id;
+    for (const it of items) {
+      const el = document.createElement("div"); el.className = "tacitem";
+      const d = new Date(it.updated);
+      el.innerHTML = `<span class="name">${escapeHtml(it.name)}${it.id===curId?' <small style="color:var(--accent)">(현재)</small>':''}
+          <div class="meta">${d.toLocaleString()}</div></span>
+        <button class="iconbtn" data-act="open">열기</button>
+        <button class="iconbtn" data-act="dup">복제</button>
+        <button class="iconbtn" data-act="del">🗑</button>`;
+      el.querySelector('[data-act="open"]').onclick = () => online ? switchBoard(it.id) : openDoc(it.id);
+      el.querySelector('[data-act="dup"]').onclick = async () => {
+        if (online) {
+          try {
+            const s = await (await fetch("/api/tactics/" + it.id)).json();
+            s.name = it.name + " 복사"; delete s.id;
+            await fetch("/api/tactics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) });
+            toast("복제됨");
+          } catch { toast("복제 실패"); }
+        } else {
+          const copy = JSON.parse(JSON.stringify(it)); copy.id = uid(); copy.name = it.name + " 복사"; copy.updated = Date.now();
+          await DB.put(copy); renderTacList();
+        }
+      };
+      el.querySelector('[data-act="del"]').onclick = async () => {
+        if (!(await askConfirm(`'${it.name}' 삭제할까요?${online ? " (모두에게서 사라져요)" : ""}`))) return;
+        if (online) {
+          try { await fetch("/api/tactics/" + it.id, { method: "DELETE" }); } catch {}
+          if (boardName === it.id) switchBoard("main");
+        } else { await DB.del(it.id); renderTacList(); }
+      };
+      list.appendChild(el);
+    }
+  }
+  async function openDoc(id) {
+    await persist();
+    const s = await DB.get(id); if (!s) return;
+    deserializeDoc(s, (d) => { doc = d; undoStack = []; redoStack = []; $("#tacname").value = d.name; renderLayers(); fitView(); closeSheets(); toast("불러왔어요"); if (d.shareId) connectRoom(d.shareId); });
+  }
+
+  // ---------- 내보내기/가져오기 ----------
+  $("#exportBtn").onclick = () => {
+    const data = serializeDoc(doc);
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = (doc.name || "tactic") + ".json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $("#importBtn").onclick = () => $("#fileImport").click();
+  $("#fileImport").onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const s = JSON.parse(rd.result); s.id = uid(); s.updated = Date.now();
+        DB.put(s);
+        deserializeDoc(s, (d) => { doc = d; undoStack=[]; redoStack=[]; $("#tacname").value = d.name; renderLayers(); fitView(); closeSheets(); toast("가져왔어요"); });
+      } catch { toast("잘못된 파일이에요"); }
+    };
+    rd.readAsText(f); e.target.value = "";
+  };
+
+  // ---------- 공유 / 함께 편집 ----------
+  function boardEditUrl() {
+    return location.origin + (boardName === "main" ? "/" : "/?board=" + encodeURIComponent(boardName));
+  }
+  function boardViewUrl() { return location.origin + "/t/" + boardName; }
+
+  function refreshShareSheet() {
+    $("#boardLabel").textContent = boardName;
+    $("#boardUrl").value = boardEditUrl();
+    $("#shareResult").innerHTML = "";
+    if (!online) {
+      $("#shareResult").innerHTML = `<p style="color:var(--enemy);font-size:12px">지금은 파일로 직접 연 상태(오프라인)라 실시간 공유가 안 돼요. 서버 주소(예: 터널 링크)로 열어야 함께 편집됩니다.</p>`;
+    }
+  }
+  $("#copyBoard").onclick = async () => {
+    await navigator.clipboard.writeText(boardEditUrl()).catch(()=>{});
+    $("#boardUrl").select(); toast("주소 복사됨");
+  };
+  $("#viewerLink").onclick = async () => {
+    const url = boardViewUrl();
+    $("#shareResult").innerHTML = `<div class="linkbox"><input id="vUrl" readonly value="${url}"><button id="copyV">복사</button></div>
+      <p style="color:var(--muted);font-size:12px;margin:6px 2px">관전 전용 링크 — 받은 사람은 실시간으로 보기만 하고 수정은 못 해요.</p>`;
+    $("#copyV").onclick = async () => { await navigator.clipboard.writeText(url).catch(()=>{}); $("#vUrl").select(); toast("링크 복사됨"); };
+  };
+  $("#newBoard").onclick = async () => {
+    if (!(await askConfirm("새 보드를 만들어 이동할까요? (현재 보드는 그대로 서버에 남아있어요)"))) return;
+    const nb = "b" + Math.random().toString(36).slice(2, 8);
+    location.href = location.origin + "/?board=" + nb;
+  };
+
+  function escapeHtml(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+  // ---------- 읽기전용 뷰어(/t/:id) ----------
+  // 서버가 index.html을 공유 링크에도 서빙하고, ?view=ID 로 열리게 함
+  async function maybeViewer() {
+    const m = location.pathname.match(/^\/t\/([\w-]+)/) || (location.search.match(/[?&]view=([\w-]+)/)||[]);
+    const id = m && (m[1]);
+    if (!id) return false;
+    boardName = id;
+    document.body.classList.add("viewer");
+    setReadonly();
+    connectRoom(id);   // 스냅샷 수신 + 실시간 갱신
+    return true;
+  }
+  function setReadonly() {
+    readonly = true;
+    // 그리기 도구 숨기고 보기 전용으로
+    document.querySelectorAll('.tool').forEach(b => { if (!["pan"].includes(b.dataset.tool)) b.style.display = "none"; });
+    ["#btnUndo","#btnRedo","#btnLayers","#btnShare","#btnImg","#btnClear","#btnFillToggle",".swatches",".widthctl",".sep","#tacname"].forEach(s=>document.querySelectorAll(s).forEach(el=>el.style.display="none"));
+    tool = "pan"; $("#btnList").style.display="none";
+    const t=document.querySelector(".title"); if(t) t.innerHTML = "👁 전술 보기";
+    canvas.style.cursor = "grab";
+  }
+
+  // ---------- 시작 ----------
+  async function init() {
+    resize();
+    if (online && !listPolling) { listPolling = true; listPollLoop(); }  // 전술 목록 실시간 공유 시작
+    const isViewer = await maybeViewer();
+    if (isViewer) return;
+
+    if (online) {
+      // 라이브 협업 보드 모드: 모두가 같은 보드를 실시간으로 함께 편집(내 PC에 자동 저장)
+      const params = new URLSearchParams(location.search);
+      boardName = (params.get("board") || "main").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "main";
+      doc = blankDoc(); doc.shareId = boardName;
+      $("#tacname").value = doc.name;
+      renderLayers(); fitView();
+      connectRoom(boardName);   // 현재 보드 불러오기 + 실시간 동기화 시작
+    } else {
+      // 파일로 직접 연 경우(오프라인): 로컬 저장소 사용
+      await migrateFromLS();
+      const items = (await DB.getAll()).sort((a,b)=>b.updated-a.updated);
+      if (items.length) deserializeDoc(items[0], (d)=>{ doc=d; $("#tacname").value=d.name; renderLayers(); fitView(); });
+      else { renderLayers(); fitView(); }
+    }
+  }
+  init();
+})();
+</script>

@@ -1,0 +1,8 @@
+{
+  "name": "airsoft-tactics",
+  "version": "1.0.0",
+  "description": "에어소프트 전술 보드 — 그리고 저장하고 링크로 공유",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
